@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 782 28" width="782" height="28" role="img" aria-label="divider">
+<defs>
+<linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#ff4fb8"/><stop offset=".35" stop-color="#c04ee8"/><stop offset=".65" stop-color="#7a5cf5"/><stop offset="1" stop-color="#1f6bff"/>
+</linearGradient>
+<!-- four-point sparkle, centered on 0,0 -->
+<path id="star" d="M0 -9 C.7 -3 3 -.7 9 0 C3 .7 .7 3 0 9 C-.7 3 -3 .7 -9 0 C-3 -.7 -.7 -3 0 -9 Z"/>
+</defs>
+<rect x="38" y="13.25" width="706" height="1.5" rx=".75" fill="url(#line)"/>
+<use href="#star" x="30" y="14" fill="#ff4fb8"/>
+<use href="#star" x="752" y="14" fill="#1f6bff"/>
+</svg>
