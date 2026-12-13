@@ -47,7 +47,7 @@ MAX_REPOS = 12          # total projects the timeline will walk through
 SOURCE = "all"          # "all" = every public non-fork repo, new repos appear by themselves (newest MAX_REPOS)
                         # "pinned" = only the repos you pinned on your profile (max 6)
 HIDE_PROFILE_REPO = False   # False = the profile repo itself (named like your username) is shown too
-REQUIRE_LOGO = True         # True = a repo WITHOUT a logo file (logo.svg/png/webp/jpg) is left out of the timeline
+REQUIRE_LOGO = False        # Show public projects even when they do not have a repository logo
 LINE_Y = 160            # y of the timeline
 RING_R = 16
 RING_DASHES = 6         # how many dashes the circle around a logo is made of (fewer = calmer)
@@ -75,7 +75,7 @@ BEAT_UP = 0.6           # seconds to swell up (slow)
 BEAT_DOWN = 1.4         # seconds to relax back (slower)
 BEAT_STEP = 1.5         # "sequence" mode: seconds between one logo's beat and the next
 LOGO_FILES = ("logo.svg", "logo.png", "logo.webp", "logo.jpg", "logo.jpeg")  # looked up in each repo's root
-MAX_LOGO_KB = 150       # bigger logo files are skipped (they would make the card heavy)
+MAX_LOGO_KB = 250       # allow the supplied 182 KB logo.jpg to be embedded
 H = LINE_Y + 130
 
 # ---------------------------------------------------------------------------
@@ -92,10 +92,9 @@ H = LINE_Y + 130
 #
 # Examples (remove the # to use them):
 REPO_ICONS = {
-    # "my-notes":       {"icon": "book", "label": "Notes"},
-    # "my-blog":        {"icon": "globe", "color": "#4ec9b0", "label": "Website"},
-    # "robot-project":  "robot",
-    # "brand-logo":     {"icon": "file:assets/logo.png", "label": "Design"},
+    # Use the supplied Nightmare wordmark for this repository/profile project.
+    "x7-nightmare-8x": {"icon": "file:logo.jpg", "color": "#ff4fb8", "label": "Nightmare"},
+    "x7nightmare8x":   {"icon": "file:logo.jpg", "color": "#ff4fb8", "label": "Nightmare"},
 }
 # ---------------------------------------------------------------------------
 
@@ -272,23 +271,26 @@ def describe(it, idx=0):
     if isinstance(ov, str):
         ov = {"icon": ov}
     color = visible(ov["color"]) if ov.get("color") else PALETTE[idx % len(PALETTE)]
-    wanted = ov.get("icon") or it.get("icon")
-    markup = icon_markup(wanted, color)
-    if wanted and markup is None:
-        print(f"warning: unknown icon '{wanted}' for {name}", file=sys.stderr)
+    wanted = ov.get("icon")
+    markup = icon_markup(wanted, color) if wanted else None
     if markup is None and it.get("logo_data"):
         markup = image_markup(*it["logo_data"])     # logo.* found in the repo itself
-    return markup, color                            # no logo in the repo -> None (only the ring)
+    if markup is None:
+        fallback = it.get("lang") or "Code"
+        markup = icon_markup(fallback, color)       # language icon, or generic code icon
+    if wanted and markup is None:
+        print(f"warning: unknown icon '{wanted}' for {name}", file=sys.stderr)
+    return markup, color
 
 
 # ---------------- data ----------------
 def fetch(user, token):
-    frag = ("name nameWithOwner createdAt primaryLanguage{name color} "
+    frag = ("name nameWithOwner createdAt isArchived primaryLanguage{name color} "
             "object(expression:\"HEAD:\"){... on Tree{entries{name type}}} "
             "languages(first:1,orderBy:{field:SIZE,direction:DESC}){nodes{name color}}")
     query = ("query($login:String!){user(login:$login){"
              "pinnedItems(first:6,types:REPOSITORY){nodes{... on Repository{%s}}}"
-             "repositories(first:30,ownerAffiliations:OWNER,isFork:false,privacy:PUBLIC,"
+             "repositories(first:100,ownerAffiliations:OWNER,isFork:false,privacy:PUBLIC,"
              "orderBy:{field:CREATED_AT,direction:DESC}){nodes{%s}}}}") % (frag, frag)
     req = urllib.request.Request(
         "https://api.github.com/graphql",
@@ -307,7 +309,7 @@ def fetch(user, token):
 
     pinned = [n for n in u["pinnedItems"]["nodes"] if n and n.get("name")]
     recent = [n for n in u["repositories"]["nodes"]
-              if n and not (HIDE_PROFILE_REPO and n["name"].lower() == user.lower())]
+              if n and not n.get("isArchived", False) and not (HIDE_PROFILE_REPO and n["name"].lower() == user.lower())]
     if SOURCE == "pinned" and pinned:
         candidates, kind = pinned, "featured"
     else:  # newest repos (the profile repo is shown unless HIDE_PROFILE_REPO is True)
@@ -334,7 +336,7 @@ def fetch(user, token):
                 if data:
                     item["logo_data"] = data
                 break
-        has_logo = "logo_data" in item or n["name"] in REPO_ICONS   # own icon from REPO_ICONS counts too
+        has_logo = "logo_data" in item or n["name"].lower() in {key.lower() for key in REPO_ICONS}   # own icon counts too
         if REQUIRE_LOGO and not has_logo:
             continue
         picked.append((n["createdAt"], item))
