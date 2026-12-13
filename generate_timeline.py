@@ -16,8 +16,8 @@ Visible projects:
 Logos (nothing is drawn by the script itself):
   1. A file called logo.svg / logo.png / logo.webp / logo.jpg in the ROOT of the
      repo itself: it is picked up automatically (keep it small, ideally square).
-  2. REPO_ICONS below (optional, empty by default): an icon you choose by hand.
-  A repo with no logo shows only its ring (the ring itself breathes).
+  2. REPO_ICONS below: optional per-repository icon overrides.
+  A repo without its own logo uses the icon for its main programming language.
 
 Which repositories?
   SOURCE = "all"   : newest MAX_REPOS public non-fork repos (new repos show up automatically).
@@ -47,10 +47,10 @@ MAX_REPOS = 12          # total projects the timeline will walk through
 SOURCE = "all"          # "all" = every public non-fork repo, new repos appear by themselves (newest MAX_REPOS)
                         # "pinned" = only the repos you pinned on your profile (max 6)
 HIDE_PROFILE_REPO = False   # False = the profile repo itself (named like your username) is shown too
-REQUIRE_LOGO = False        # Show public projects even when they do not have a repository logo
+REQUIRE_LOGO = False       # Keep public projects even when they do not have a custom logo.
 LINE_Y = 160            # y of the timeline
 RING_R = 16
-INNER_LOGO_FACTOR = 0.66   # logo fills the same inner circle area that used to be the purple core
+INNER_LOGO_FACTOR = 0.66   # the logo occupies the same inner circle that used to be the purple core
 RING_DASHES = 6         # how many dashes the circle around a logo is made of (fewer = calmer)
 PULSE_STYLE = "sync-breathe-ring"   # logo animation:
 #   ALL logos beat together, at the same moment, again and again (no more one-after-another):
@@ -76,7 +76,7 @@ BEAT_UP = 0.6           # seconds to swell up (slow)
 BEAT_DOWN = 1.4         # seconds to relax back (slower)
 BEAT_STEP = 1.5         # "sequence" mode: seconds between one logo's beat and the next
 LOGO_FILES = ("logo.svg", "logo.png", "logo.webp", "logo.jpg", "logo.jpeg")  # looked up in each repo's root
-MAX_LOGO_KB = 250       # allow the supplied 182 KB logo.jpg to be embedded
+MAX_LOGO_KB = 250       # allow the supplied 182 KB logo.jpg and similarly sized repository logos
 H = LINE_Y + 130
 
 # ---------------------------------------------------------------------------
@@ -93,7 +93,7 @@ H = LINE_Y + 130
 #
 # Examples (remove the # to use them):
 REPO_ICONS = {
-    # Use the supplied Nightmare wordmark for this repository/profile project.
+    # Use the supplied logo.jpg for the profile repository itself.
     "x7-nightmare-8x": {"icon": "file:logo.jpg", "color": "#ff4fb8", "label": "Nightmare"},
     "x7nightmare8x":   {"icon": "file:logo.jpg", "color": "#ff4fb8", "label": "Nightmare"},
 }
@@ -230,7 +230,7 @@ def visible(color):
 
 
 def image_markup(mime, b64):
-    return (f'<image href="data:{mime};base64,{b64}" x="-1" y="-1" width="26" height="26" '
+    return (f'<image href="data:{mime};base64,{b64}" x="0" y="0" width="24" height="24" '
             f'preserveAspectRatio="xMidYMid meet"/>')
 
 
@@ -252,7 +252,7 @@ def icon_markup(key, color):
         if not mime:
             print(f"warning: unsupported icon type: {path}", file=sys.stderr)
             return None
-        if len(raw) > 80_000:
+        if len(raw) > 250_000:
             print(f"warning: {path} is large ({len(raw) // 1000} KB), the card gets heavy", file=sys.stderr)
         return image_markup(mime, base64.b64encode(raw).decode())
     low = key.lower()
@@ -272,26 +272,28 @@ def describe(it, idx=0):
     if isinstance(ov, str):
         ov = {"icon": ov}
     color = visible(ov["color"]) if ov.get("color") else PALETTE[idx % len(PALETTE)]
-    wanted = ov.get("icon")
-    markup = icon_markup(wanted, color) if wanted else None
+    wanted = ov.get("icon") or it.get("icon")
+    markup = icon_markup(wanted, color)
+    if wanted and markup is None:
+        print(f"warning: unknown icon '{wanted}' for {name}", file=sys.stderr)
     if markup is None and it.get("logo_data"):
         markup = image_markup(*it["logo_data"])     # logo.* found in the repo itself
     if markup is None:
         fallback = it.get("lang") or "Code"
-        markup = icon_markup(fallback, color)       # full-size language icon, or generic code icon
-    if wanted and markup is None:
-        print(f"warning: unknown icon '{wanted}' for {name}", file=sys.stderr)
+        markup = icon_markup(fallback, color)       # use the repository's main language icon
+    if markup is None:
+        markup = icon_markup("Code", color)        # unknown/missing language: generic code icon
     return markup, color
 
 
 # ---------------- data ----------------
 def fetch(user, token):
-    frag = ("name nameWithOwner createdAt isArchived primaryLanguage{name color} "
+    frag = ("name nameWithOwner createdAt primaryLanguage{name color} "
             "object(expression:\"HEAD:\"){... on Tree{entries{name type}}} "
             "languages(first:1,orderBy:{field:SIZE,direction:DESC}){nodes{name color}}")
     query = ("query($login:String!){user(login:$login){"
              "pinnedItems(first:6,types:REPOSITORY){nodes{... on Repository{%s}}}"
-             "repositories(first:100,ownerAffiliations:OWNER,isFork:false,privacy:PUBLIC,"
+             "repositories(first:30,ownerAffiliations:OWNER,isFork:false,privacy:PUBLIC,"
              "orderBy:{field:CREATED_AT,direction:DESC}){nodes{%s}}}}") % (frag, frag)
     req = urllib.request.Request(
         "https://api.github.com/graphql",
@@ -310,14 +312,14 @@ def fetch(user, token):
 
     pinned = [n for n in u["pinnedItems"]["nodes"] if n and n.get("name")]
     recent = [n for n in u["repositories"]["nodes"]
-              if n and not n.get("isArchived", False) and not (HIDE_PROFILE_REPO and n["name"].lower() == user.lower())]
+              if n and not (HIDE_PROFILE_REPO and n["name"].lower() == user.lower())]
     if SOURCE == "pinned" and pinned:
         candidates, kind = pinned, "featured"
     else:  # newest repos (the profile repo is shown unless HIDE_PROFILE_REPO is True)
         candidates, kind = recent, "newest"
 
-    # walk from newest to oldest; repos without a logo are skipped (if REQUIRE_LOGO),
-    # so they never use up one of the MAX_REPOS places
+    # Walk from newest to oldest. Repositories without a custom logo remain eligible;
+    # describe() supplies their main-language icon instead.
     picked = []
     for n in sorted(candidates, key=lambda x: x["createdAt"], reverse=True):
         if len(picked) >= MAX_REPOS:
@@ -329,6 +331,8 @@ def fetch(user, token):
             "lang": lang.get("name"),
             "color": lang.get("color") or DEFAULT_COLOR,
         }
+        if n["name"].lower() == user.lower():
+            item["icon"] = "file:logo.jpg"  # profile repository uses the supplied Nightmare logo
         entries = ((n.get("object") or {}).get("entries")) or []
         found = {e["name"].lower(): e["name"] for e in entries if e.get("type") == "blob"}
         for cand in LOGO_FILES:                       # first match in LOGO_FILES order
@@ -337,7 +341,7 @@ def fetch(user, token):
                 if data:
                     item["logo_data"] = data
                 break
-        has_logo = "logo_data" in item or n["name"].lower() in {key.lower() for key in REPO_ICONS}   # own icon counts too
+        has_logo = "logo_data" in item or n["name"].lower() in {key.lower() for key in REPO_ICONS}
         if REQUIRE_LOGO and not has_logo:
             continue
         picked.append((n["createdAt"], item))
@@ -500,7 +504,7 @@ def _breath_ring(color, R):
 
 def _empty_core(color, ring):
     """Repo without a logo: just the ring; its soft core breathes (only in the breathe styles)."""
-    r = ring * INNER_LOGO_FACTOR
+    r = ring * 0.66
     if PULSE_STYLE not in ("sync-breathe", "sync-breathe-ring"):
         return f'<circle r="{fmt(r)}" fill="{color}" fill-opacity=".22"/>'
     peak = min(SYNC_PEAK, (ring - 1.8) / r)
@@ -522,9 +526,10 @@ def _sync_fx(style, color, inner, R, T, k):
         kind, up, down = "lubdub", _UP, _DOWN
     # the biggest the logo may get: its farthest point must stay inside the dashed circle
     # a picture logo (logo.png ...) is a full square, its corners reach further than any built-in shape
-    max_r = 18.4 if "<image" in inner else LOGO_MAX_R
-    peak = min(SYNC_PEAK, (R - 1.8) / (max_r * k))
-    low = min(SYNC_LOW, peak / 1.5)                         # keeps the grow/shrink clearly visible
+    # The inner circular clip keeps every logo inside the former purple core.
+    # Keep the peak at 1.0 so the full mark remains visible throughout the pulse.
+    peak = min(SYNC_PEAK, 1.0)
+    low = min(SYNC_LOW, peak)
     if kind == "breathe":
         anim_xml = _breath_scale(peak, low)                      # same clock for all logos, any card length
     else:
@@ -556,7 +561,7 @@ def logo_fx(style, i, color, logo, ring, k, T=10.0, tb=None):
     """The logo plus its animation. Returns SVG for the middle of a node."""
     inner = f'<g transform="scale({fmt(k)}) translate(-12 -12)">{logo}</g>'
     R = ring
-    plain = f'<g filter="url(#glowSoft)">{inner}</g>'
+    plain = f'<g clip-path="url(#logoCoreClip)"><g filter="url(#glowSoft)">{inner}</g></g>'
     if style.startswith("sync-"):                  # all logos beat together
         return _sync_fx(style, color, inner, R, T, k)
     if style == "heartbeat":                       # ONE slow beat at time `tb`, then rest
@@ -764,7 +769,7 @@ def build(items, kind="featured"):
           f'stroke-dasharray="{fmt(dash_on)} {fmt(dash_off)}" stroke-linecap="round">'
           f'<animateTransform attributeName="transform" type="rotate" values="0;360" dur="14s" '
           f'repeatCount="indefinite"/></circle>')
-        if logo is None:                            # no logo in the repo: only the ring
+        if logo is None:                            # final safety fallback; normally describe() supplies Code
             a(_empty_core(color, ring))
         else:
             if BEAT_MODE == "sequence":             # final window beats left -> right, one at a time
