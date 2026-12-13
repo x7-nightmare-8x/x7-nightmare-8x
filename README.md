@@ -1,6 +1,6 @@
 <!-- کارت اسم: اسم ثابته و کد مورس (NIGHTMARE) با افکت تایپ حرکت می‌کنه -->
 <p align="center">
-  <img src="assets/name-morse.svg" alt="Nightmare" width="100%" />
+  <img src="assets/name-morse.svg" alt="x7Nightmare8x" width="100%" />
 </p>
 
 <!-- آیکون‌های شبکه‌های اجتماعی: هم‌اندازه و هم‌رنگ با متن. لینک‌های YOUR_... رو با آدرس خودت عوض کن -->
