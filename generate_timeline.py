@@ -50,6 +50,7 @@ HIDE_PROFILE_REPO = False   # False = the profile repo itself (named like your u
 REQUIRE_LOGO = False        # Show public projects even when they do not have a repository logo
 LINE_Y = 160            # y of the timeline
 RING_R = 16
+INNER_LOGO_FACTOR = 0.66   # logo fills the same inner circle area that used to be the purple core
 RING_DASHES = 6         # how many dashes the circle around a logo is made of (fewer = calmer)
 PULSE_STYLE = "sync-breathe-ring"   # logo animation:
 #   ALL logos beat together, at the same moment, again and again (no more one-after-another):
@@ -277,7 +278,7 @@ def describe(it, idx=0):
         markup = image_markup(*it["logo_data"])     # logo.* found in the repo itself
     if markup is None:
         fallback = it.get("lang") or "Code"
-        markup = icon_markup(fallback, color)       # language icon, or generic code icon
+        markup = icon_markup(fallback, color)       # full-size language icon, or generic code icon
     if wanted and markup is None:
         print(f"warning: unknown icon '{wanted}' for {name}", file=sys.stderr)
     return markup, color
@@ -499,7 +500,7 @@ def _breath_ring(color, R):
 
 def _empty_core(color, ring):
     """Repo without a logo: just the ring; its soft core breathes (only in the breathe styles)."""
-    r = ring * 0.66
+    r = ring * INNER_LOGO_FACTOR
     if PULSE_STYLE not in ("sync-breathe", "sync-breathe-ring"):
         return f'<circle r="{fmt(r)}" fill="{color}" fill-opacity=".22"/>'
     peak = min(SYNC_PEAK, (ring - 1.8) / r)
@@ -528,7 +529,7 @@ def _sync_fx(style, color, inner, R, T, k):
         anim_xml = _breath_scale(peak, low)                      # same clock for all logos, any card length
     else:
         anim_xml = _sync_anim("animateTransform", "transform", _beat_points(kind, peak), T, up, down, "scale")
-    logo = ('<g clip-path="url(#beatClip)"><g filter="url(#glowSoft)"><g>'      # clip = hard stop at the ring
+    logo = ('<g clip-path="url(#logoCoreClip)"><g filter="url(#glowSoft)"><g>'
             + anim_xml + inner + '</g></g></g>')
     extra = ""
     if style == "sync-glow":                                # soft color flash that follows the beat
@@ -655,6 +656,7 @@ def build(items, kind="featured"):
 <feGaussianBlur stdDeviation="2.2" result="b"/>
 <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 <clipPath id="beatClip"><circle r="{fmt(ring - 0.9)}"/></clipPath>
+<clipPath id="logoCoreClip"><circle r="{fmt(ring * INNER_LOGO_FACTOR)}"/></clipPath>
 <filter id="glowSoft" x="-60%" y="-60%" width="220%" height="220%">
 <feGaussianBlur stdDeviation="1.3" result="b"/>
 <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
@@ -719,7 +721,7 @@ def build(items, kind="featured"):
     circ = 2 * math.pi * ring
     period = circ / max(1, RING_DASHES)
     dash_on, dash_off = period * 0.55, period * 0.45
-    logo_scale = ring * 1.15 / 24
+    logo_scale = ring * (INNER_LOGO_FACTOR * 2) / 24
 
     for i, it in enumerate(items):
         x = x0 + slot * (i + 0.5)                   # position in the world
@@ -765,7 +767,6 @@ def build(items, kind="featured"):
         if logo is None:                            # no logo in the repo: only the ring
             a(_empty_core(color, ring))
         else:
-            a(f'<circle r="{fmt(ring * 0.66)}" fill="{color}" fill-opacity=".22"/>')
             if BEAT_MODE == "sequence":             # final window beats left -> right, one at a time
                 pos = i - (n - shown)
                 tb = seq_start + pos * BEAT_STEP if pos >= 0 else None
