@@ -3,7 +3,7 @@
   <img src="assets/name-morse.svg" alt="Nightmare" width="100%" />
 </p>
 
-<!-- آیکون‌های شبکه‌های اجتماعی: هم‌اندازه و هم‌رنگ با متن. لینک‌های YOUR_... رو با آدرس خودت عوض کن -->
+<!-- آیکون‌های شبکه‌های اجتماعی: هم‌اندازه و هم‌رنگ با متن؛ لینک اینستاگرام به حساب x7_nightmare_8x متصل است. -->
 <p align="center">
   <a href="https://www.youtube.com/@YOUR_CHANNEL"><img src="assets/icons/youtube.svg" alt="YouTube" width="34" height="34" /></a>
   &nbsp;&nbsp;&nbsp;
@@ -12,6 +12,8 @@
   <a href="https://t.me/YOUR_USERNAME"><img src="assets/icons/telegram.svg" alt="Telegram" width="34" height="34" /></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://dev.to/YOUR_USERNAME"><img src="assets/icons/devto.svg" alt="DEV" width="34" height="34" /></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://www.instagram.com/x7_nightmare_8x/"><img src="assets/icons/instagram.svg" alt="Instagram" width="34" height="34" /></a>
 </p>
 
 <p align="center">
